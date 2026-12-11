@@ -48,6 +48,12 @@ public class SecurityConfig {
 
                 // Endpoint authorization.
                 .authorizeHttpRequests(request -> request
+                                .requestMatchers(
+                                        "/swagger-ui/**",
+                                        "/v3/api-docs/**",
+                                        "/swagger-ui.html",
+                                        "/error"
+                                ).permitAll()
 
 //                        .requestMatchers("/public/**").permitAll()
                                 .requestMatchers("/public/**", "/error").permitAll()
