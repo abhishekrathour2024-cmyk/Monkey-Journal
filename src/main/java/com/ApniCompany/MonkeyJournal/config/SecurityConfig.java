@@ -1,21 +1,24 @@
+
 package com.ApniCompany.MonkeyJournal.config;
 
 import com.ApniCompany.MonkeyJournal.services.MyUserDetailsService;
-import org.springframework.beans.factory.annotation.Autowired;
+
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
-import org.springframework.security.config.Customizer;
+
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetailsService;
+
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
@@ -23,46 +26,90 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @EnableWebSecurity
 public class SecurityConfig {
 
-    @Autowired
-    private JwtFilter jwtFilter;
+    private final JwtFilter jwtFilter;
+    private final MyUserDetailsService userDetailsService;
 
-    private MyUserDetailsService userDetailsService;
-    public SecurityConfig(MyUserDetailsService userDetailsService){
+    public SecurityConfig(
+            JwtFilter jwtFilter,
+            MyUserDetailsService userDetailsService) {
+
+        this.jwtFilter = jwtFilter;
         this.userDetailsService = userDetailsService;
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http){
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http) throws Exception {
+
         return http
-                .csrf(csrf->csrf.disable())
-                .authorizeHttpRequests(request->request
-                        .requestMatchers("/public/**").permitAll()
+
+                // Stateless JWT API: disable CSRF.
+                .csrf(csrf -> csrf.disable())
+
+                // Endpoint authorization.
+                .authorizeHttpRequests(request -> request
+
+//                        .requestMatchers("/public/**").permitAll()
+                                .requestMatchers("/public/**", "/error").permitAll()
+
                         .requestMatchers("/admin/**").hasRole("ADMIN")
-                        .anyRequest().authenticated())
-                .httpBasic(Customizer.withDefaults())
-                .sessionManagement(session->session.
-                        sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
+
+                        .anyRequest().authenticated()
+                )
+
+                // No HTTP session.
+                .sessionManagement(session -> session
+                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                )
+
+                // Authentication provider.
+                .authenticationProvider(authenticationProvider())
+
+                // JWT filter before username/password authentication.
+                .addFilterBefore(
+                        jwtFilter,
+                        UsernamePasswordAuthenticationFilter.class
+                )
+
                 .build();
     }
 
     @Bean
-    public AuthenticationProvider authenticationProvider (){
-        DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
+    public AuthenticationProvider authenticationProvider() {
+
+        DaoAuthenticationProvider provider =
+                new DaoAuthenticationProvider(userDetailsService);
+
         provider.setPasswordEncoder(passwordEncoder());
+
         return provider;
     }
 
     @Bean
-    public AuthenticationManager authenticationManager(AuthenticationConfiguration config){
+    public AuthenticationManager authenticationManager(
+            AuthenticationConfiguration config) throws Exception {
+
         return config.getAuthenticationManager();
     }
 
-
     @Bean
-    public BCryptPasswordEncoder passwordEncoder(){
+    public PasswordEncoder passwordEncoder() {
+
         return new BCryptPasswordEncoder();
     }
 
+    // Prevent Spring Boot from registering JwtFilter twice:
+    // it should run through Spring Security's filter chain.
+    @Bean
+    public FilterRegistrationBean<JwtFilter> jwtFilterRegistration(
+            JwtFilter filter) {
 
+        FilterRegistrationBean<JwtFilter> registration =
+                new FilterRegistrationBean<>();
+
+        registration.setFilter(filter);
+        registration.setEnabled(false);
+
+        return registration;
+    }
 }

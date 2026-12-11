@@ -1,17 +1,22 @@
+
 package com.ApniCompany.MonkeyJournal.services;
 
 import com.ApniCompany.MonkeyJournal.models.User;
 import com.ApniCompany.MonkeyJournal.repositories.UserRepository;
+
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
+
 import org.springframework.stereotype.Service;
+
+import java.util.List;
 
 @Service
 public class MyUserDetailsService implements UserDetailsService {
 
-    private UserRepository userRepository;
-
+    private final UserRepository userRepository;
 
     public MyUserDetailsService(UserRepository userRepository) {
         this.userRepository = userRepository;
@@ -20,19 +25,32 @@ public class MyUserDetailsService implements UserDetailsService {
     @Override
     public UserDetails loadUserByUsername(String username)
             throws UsernameNotFoundException {
+
         User user = userRepository.findByUsername(username);
+
         if (user == null) {
             throw new UsernameNotFoundException(
                     "User not found: " + username
             );
         }
 
-        //System.out.println(" User found");
+        // Safely handle missing roles
+        List<SimpleGrantedAuthority> authorities =
+                user.getRoles() == null
+                        ? List.of()
+                        : user.getRoles().stream()
+                        .map(role -> role.startsWith("ROLE_")
+                                ? role
+                                : "ROLE_" + role)
+                        .map(SimpleGrantedAuthority::new)
+                        .toList();
 
         return org.springframework.security.core.userdetails.User
                 .withUsername(user.getUsername())
                 .password(user.getPassword())
-                .roles(user.getRoles().toArray(new String[0]))
+                .authorities(authorities)
+                .disabled(!user.isEnabled())
+                .accountLocked(!user.isAccountNonLocked())
                 .build();
     }
 }

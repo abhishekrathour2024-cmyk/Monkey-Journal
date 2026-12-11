@@ -1,93 +1,135 @@
+
 package com.ApniCompany.MonkeyJournal.controllers;
 
-import com.ApniCompany.MonkeyJournal.models.JournalEntry;
 import com.ApniCompany.MonkeyJournal.models.User;
 import com.ApniCompany.MonkeyJournal.services.UserService;
+
 import org.bson.types.ObjectId;
-import org.springframework.http.HttpHeaders;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
-import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/user")
 public class UserController {
 
-    private UserService userService;
+    private final UserService userService;
 
-    //Constructor injection
-    public UserController(UserService userService){
+    public UserController(UserService userService) {
         this.userService = userService;
     }
 
-   private Authentication authentication(){
-       return SecurityContextHolder.getContext().getAuthentication();
+    // Get currently authenticated username.
+    private String getCurrentUsername() {
+
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
+
+        if (authentication == null ||
+                !authentication.isAuthenticated() ||
+                authentication instanceof AnonymousAuthenticationToken) {
+
+            return null;
+        }
+
+        return authentication.getName();
     }
 
-
-    //Get user by username
+    // Get current authenticated user.
     @GetMapping
-    public ResponseEntity<User> getUserByUsername()throws UsernameNotFoundException {
-        try{
-            String username = authentication().getName();
-            User user = userService.findByUsername(username);
-            if(user==null){
-               throw new UsernameNotFoundException("User Not found "+ username);
-            }
-            return new ResponseEntity<>(userService.getUserByUsername(username),HttpStatus.OK);
-        } catch (Exception e) {
-            System.out.println(e);
+    public ResponseEntity<User> getUserByUsername() {
+
+        String username = getCurrentUsername();
+
+        if (username == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
-        return new ResponseEntity<>(HttpStatus.NOT_FOUND);
+
+        User user = userService.findByUsername(username);
+
+        if (user == null) {
+            return ResponseEntity.notFound().build();
+        }
+
+        return ResponseEntity.ok(user);
     }
 
-    @GetMapping("id/{id}")
-    public ResponseEntity<User> getUserByUserId(@PathVariable ObjectId id){
-        User user = userService.getUserByUserId(id);
-        String username = authentication().getName();
-        if(user.getUsername().equals(username)){
-            return new ResponseEntity<>(user,HttpStatus.OK);
+    // Get current user by ID, only if the ID belongs to them.
+    @GetMapping("/id/{id}")
+    public ResponseEntity<User> getUserByUserId(@PathVariable String id) {
+
+        if (!ObjectId.isValid(id)) {
+            return ResponseEntity.badRequest().build();
         }
-        return new ResponseEntity<>(HttpStatus.NOT_FOUND);
+
+        ObjectId objectId = new ObjectId(id);
+
+        String username = getCurrentUsername();
+
+        if (username == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+
+        User user = userService.getUserByUserId(objectId);
+
+        if (user == null || !username.equals(user.getUsername())) {
+            return ResponseEntity.notFound().build();
+        }
+
+        return ResponseEntity.ok(user);
     }
 
-
+    // Update current user.
     @PutMapping
-    public ResponseEntity<User> updateUserByUsername(@RequestBody User user){
-        try{
-            String username = authentication().getName();
-            User userInDb = userService.findByUsername(username);
-            if(userInDb==null){
-               return null;
-            }
-            return new ResponseEntity<>(userService.updateUserByUsername(user, userInDb),HttpStatus.OK);
+    public ResponseEntity<User> updateUserByUsername(
+            @RequestBody User updatedUser) {
+
+        String username = getCurrentUsername();
+
+        if (username == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
-        catch (NullPointerException e){
-            System.out.println(e);
-        }catch (Exception e) {
-            System.out.println(e);
+
+        User userInDb = userService.findByUsername(username);
+
+        if (userInDb == null) {
+            return ResponseEntity.notFound().build();
         }
-        return new ResponseEntity<>(HttpStatus.NOT_FOUND);
+
+        User savedUser =
+                userService.updateUserByUsername(updatedUser, userInDb);
+
+        if (savedUser == null) {
+            return ResponseEntity.badRequest().build();
+        }
+
+        return ResponseEntity.ok(savedUser);
     }
 
+    // Delete current user.
     @DeleteMapping
-    public ResponseEntity<User> deleteUserByUsername(){
-        try{
-            String username = authentication().getName();
-            User user = userService.findByUsername(username);
-            if(user==null){
-                return null;
-            }
-            return new ResponseEntity<>(userService.deleteUserByUsername(user, username),HttpStatus.OK);
-        } catch (Exception e) {
-            System.out.println(e);
-        }
-        return new ResponseEntity<>(HttpStatus.NOT_FOUND);
-    }
+    public ResponseEntity<Void> deleteUserByUsername() {
 
+        String username = getCurrentUsername();
+
+        if (username == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+
+        User user = userService.findByUsername(username);
+
+        if (user == null) {
+            return ResponseEntity.notFound().build();
+        }
+
+        userService.deleteUserByUsername(user, username);
+
+        return ResponseEntity.noContent().build();
+    }
 }

@@ -25,13 +25,18 @@ public class AdminController {
     }
 
     @GetMapping("/{username}")
-    public ResponseEntity<List<JournalEntry>> getAllEntryByUsername(@PathVariable String username){
+    public ResponseEntity<List<JournalEntry>> getAllEntryByUsername(
+            @PathVariable String username) {
+
         User user = userService.findByUsername(username);
-        if (user != null) {
-            return new ResponseEntity<>(journalService.getAllEntryByUsername(), HttpStatus.OK);
+
+        if (user == null) {
+            return ResponseEntity.notFound().build();
         }
 
-        return new ResponseEntity<>(HttpStatus.NOT_FOUND);
+        return ResponseEntity.ok(
+                journalService.getAllEntryByUsername(username)
+        );
     }
 
 

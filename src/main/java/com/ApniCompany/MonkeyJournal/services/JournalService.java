@@ -1,95 +1,126 @@
+
 package com.ApniCompany.MonkeyJournal.services;
 
 import com.ApniCompany.MonkeyJournal.models.JournalEntry;
 import com.ApniCompany.MonkeyJournal.models.User;
+import com.ApniCompany.MonkeyJournal.exceptions.JournalEntryNotFoundException;
 import com.ApniCompany.MonkeyJournal.repositories.JournalRepository;
+
 import org.bson.types.ObjectId;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 @Service
 public class JournalService {
 
-    private JournalRepository journalRepository;
-    private UserService userService;
+    private final JournalRepository journalRepository;
+    private final UserService userService;
 
-//Constructor Injection
-    public JournalService(JournalRepository journalRepository,
-                          UserService userService){
+    // Constructor injection
+    public JournalService(
+            JournalRepository journalRepository,
+            UserService userService) {
+
         this.journalRepository = journalRepository;
         this.userService = userService;
     }
 
-    //Get journal By Id
+    // Get journal entry by ID, only if it belongs to the user
     public JournalEntry getJournalById(User user, ObjectId id) {
+
+        if (user == null || id == null ||
+                user.getJournalEntries() == null) {
+            throw new JournalEntryNotFoundException();
+        }
 
         return user.getJournalEntries()
                 .stream()
-                .filter(entry -> entry.getId().equals(id))
+                .filter(entry -> id.equals(entry.getId()))
                 .findFirst()
-                .orElse(null);
+                .orElseThrow(JournalEntryNotFoundException::new);
     }
 
-//    Add new Journal Entry
+    // Add new journal entry
+    @Transactional
     public JournalEntry addNewEntry(JournalEntry newEntry, User user) {
-       newEntry.setTime(LocalDateTime.now());
-        JournalEntry saved = journalRepository.save(newEntry);
-        user.getJournalEntries().add(saved);
+
+        if (newEntry == null || user == null) {
+            throw new IllegalArgumentException(
+                    "Journal entry and user cannot be null"
+            );
+        }
+
+        JournalEntry entry = new JournalEntry();
+
+        // Copy only fields the user is allowed to provide
+        entry.setTitle(newEntry.getTitle());
+        entry.setContent(newEntry.getContent());
+
+        entry.setTime(LocalDateTime.now());
+
+        JournalEntry savedEntry = journalRepository.save(entry);
+
+        if (user.getJournalEntries() == null) {
+            user.setJournalEntries(new ArrayList<>());
+        }
+
+        user.getJournalEntries().add(savedEntry);
         userService.saveUser(user);
-        return saved;
 
+        return savedEntry;
+    }
+
+    // Update journal entry by ID
+    public JournalEntry updateEntryById(
+            JournalEntry newEntry,
+            User user,
+            ObjectId id) {
+
+        if (newEntry == null) {
+            throw new IllegalArgumentException(
+                    "Journal entry cannot be null"
+            );
+        }
+
+        JournalEntry entryInDb = getJournalById(user, id);
+
+        if (newEntry.getTitle() != null) {
+            entryInDb.setTitle(newEntry.getTitle().trim());
+        }
+
+        if (newEntry.getContent() != null) {
+            entryInDb.setContent(newEntry.getContent());
+        }
+
+        return journalRepository.save(entryInDb);
     }
 
 
-    //Update entry by id
-    public JournalEntry updateEntryById(JournalEntry newEntry, User user, ObjectId id) {
-        JournalEntry entryInDb = journalRepository.findById(id).get();
-        entryInDb.setTitle(!newEntry.getTitle().isEmpty()
-                ? newEntry.getTitle() : entryInDb.getTitle());
-
-        entryInDb.setContent(!newEntry.getContent().isEmpty()
-                ? newEntry.getContent() : entryInDb.getContent());
-        journalRepository.save(entryInDb);
-        return entryInDb;
-
-    }
-
-    //delete Entry by Id
+    // Delete journal entry by ID
     @Transactional
     public JournalEntry deleteEntryById(ObjectId id, User user) {
-
-        Optional<JournalEntry> journalEntry = user.getJournalEntries()
-                .stream()
-                .filter(e -> e.getId().equals(id))
-                .findFirst();
-
-        if (journalEntry.isEmpty()) {
-            return null;
-        }
-        JournalEntry entry = journalEntry.get();
-
-        // Delete journal entry from journal collection
+        JournalEntry entry = getJournalById(user, id);
         journalRepository.deleteById(id);
-
-        // Remove journal entry reference from user
         user.getJournalEntries()
-                .removeIf(x -> x.getId().equals(id));
-
-        // Save updated user
+                .removeIf(existingEntry ->
+                        id.equals(existingEntry.getId()));
         userService.saveUser(user);
         return entry;
     }
 
-        public List<JournalEntry> getAllEntryByUsername () {
-            return journalRepository.findAll();
+    // Get all journal entries belonging to a username
+    public List<JournalEntry> getAllEntryByUsername(String username) {
+
+        User user = userService.findByUsername(username);
+
+        if (user == null || user.getJournalEntries() == null) {
+            return List.of();
         }
 
-
-    public Optional<JournalEntry> findById(ObjectId id) {
-        return journalRepository.findById(id);
+        return user.getJournalEntries();
     }
 }

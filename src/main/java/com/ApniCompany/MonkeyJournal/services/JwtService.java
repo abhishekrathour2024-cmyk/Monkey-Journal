@@ -1,15 +1,18 @@
+
 package com.ApniCompany.MonkeyJournal.services;
 
-import com.ApniCompany.MonkeyJournal.models.User;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
+
 import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
 import java.util.Date;
@@ -19,69 +22,107 @@ import java.util.function.Function;
 
 @Service
 public class JwtService {
-    private String secretKey = "";
 
-    public JwtService() {
+    private String secretKey;
+
+    // Generate secret key manually
+    public static String generateSecretKey() {
         try {
-            KeyGenerator keyGenerator = KeyGenerator.getInstance("HmacSHA256");
+            KeyGenerator keyGenerator =
+                    KeyGenerator.getInstance("HmacSHA256");
+
             SecretKey key = keyGenerator.generateKey();
-            secretKey = Base64.getUrlEncoder().withoutPadding().encodeToString(key.getEncoded());
-//            System.out.println(secretKey);
+
+            return Base64.getUrlEncoder()
+                    .withoutPadding()
+                    .encodeToString(key.getEncoded());
+
         } catch (NoSuchAlgorithmException e) {
             throw new RuntimeException(e);
         }
     }
 
-    public SecretKey getKey(){
+    // Constructor loads the existing secret key
+    public JwtService(@Value("${jwt.secret}") String secret) {
+        this.secretKey = secret;
+    }
+
+    // Get secret key
+    public SecretKey getKey() {
         byte[] sk = Decoders.BASE64URL.decode(secretKey);
         return Keys.hmacShaKeyFor(sk);
     }
 
-    public String generateToken(String username ){
+    // Generate JWT token
+    public String generateToken(String username) {
+
         Map<String, Object> claims = new HashMap<>();
 
         return Jwts.builder()
                 .claims()
                 .subject(username)
-
                 .add(claims)
                 .issuedAt(new Date(System.currentTimeMillis()))
-                .expiration(new Date(System.currentTimeMillis()+1000*60*60*24))
+                .expiration(new Date(System.currentTimeMillis() + 1000L * 60 * 60))
                 .and()
                 .signWith(getKey())
                 .compact();
     }
 
-
+    // Extract username
     public String extractUsername(String token) {
         return extractClaim(token, Claims::getSubject);
     }
 
-    private <T> T extractClaim(String token, Function<Claims, T> claimResolver){
-        final  Claims claims = extractAllClaims(token);
+    // Extract claim
+    private <T> T extractClaim(
+            String token,
+            Function<Claims, T> claimResolver) {
+
+        final Claims claims = extractAllClaims(token);
+
         return claimResolver.apply(claims);
     }
 
-    private Claims extractAllClaims(String token){
-        return  Jwts.parser()
+    // Extract all claims
+    private Claims extractAllClaims(String token) {
+        return Jwts.parser()
                 .verifyWith(getKey())
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
     }
 
+    // Validate token
+    public boolean validateToken(
+            String token,
+            UserDetails userDetails) {
 
-
-    public boolean validateToken(String token, UserDetails userDetails) {
-        final String username = extractUsername(token);
-        return (username.equals(userDetails.getUsername()) && !isTokenExpired(token));
+        if (token == null || userDetails == null) {
+            return false;
         }
 
-        private boolean isTokenExpired(String token){
-        return extractExpiration(token).before(new Date());
+        try {
+            String username = extractUsername(token);
+
+            return username != null
+                    && username.equals(userDetails.getUsername())
+                    && userDetails.isEnabled()
+                    && userDetails.isAccountNonLocked()
+                    && userDetails.isAccountNonExpired()
+                    && userDetails.isCredentialsNonExpired();
+
+        } catch (io.jsonwebtoken.JwtException |
+                 IllegalArgumentException e) {
+            return false;
+        }
     }
 
-    private Date extractExpiration(String token){
-        return extractClaim(token, Claims::getExpiration);
+    // Run this method manually to generate a key
+    public static void main(String[] args) {
+        String secret = generateSecretKey();
+
+        System.out.println("Generated Secret Key:");
+        System.out.println(secret);
     }
 }
