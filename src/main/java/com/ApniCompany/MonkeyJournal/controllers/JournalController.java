@@ -13,6 +13,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -50,6 +52,13 @@ public class JournalController {
     // Get all journal entries for the authenticated user by user ID
     @GetMapping("/uid/{id}")
     public ResponseEntity<List<JournalEntry>> getAllJournalEntriesByUserId(
+            @Parameter(
+                    description = "MongoDB User ID",
+                    schema = @Schema(
+                            type = "string",
+                            example = "675a91c2e8b34f1234567890"
+                    )
+            )
             @PathVariable("id") ObjectId uid) {
 
         String username = getCurrentUsername();
@@ -74,26 +83,24 @@ public class JournalController {
     // Get a particular journal entry
     @GetMapping("/id/{id}")
     public ResponseEntity<JournalEntry> getJournalEntryById(
+            @Parameter(
+                    description = "MongoDB Journal entry ID",
+                    schema = @Schema(type = "string",
+                            example = "675a91c2e8b34f1234567890")
+            )
             @PathVariable ObjectId id) {
-
         String username = getCurrentUsername();
-
         if (username == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
-
         User user = userService.findByUsername(username);
-
         if (user == null) {
             return ResponseEntity.notFound().build();
         }
-
         JournalEntry entry = journalService.getJournalById(user, id);
-
         if (entry == null) {
             return ResponseEntity.notFound().build();
         }
-
         return ResponseEntity.ok(entry);
     }
 
@@ -131,6 +138,9 @@ public class JournalController {
     @PutMapping("/id/{id}")
     public ResponseEntity<JournalEntry> updateEntryById(
             @Valid @RequestBody JournalEntryRequest request,
+            @Parameter(description = "MongoDB Journal entry ID",
+                    schema = @Schema(type = "string",
+                            example = "675a91c2e8b34f1234567890"))
             @PathVariable ObjectId id) {
         System.out.println("UPDATE CONTROLLER REACHED");
         String username = getCurrentUsername();
@@ -159,7 +169,13 @@ public class JournalController {
     // Delete a journal entry
     @DeleteMapping("/id/{id}")
     public ResponseEntity<JournalEntry> deleteEntryById(
-            @PathVariable ObjectId id) {
+            @Parameter(
+                    description = "MongoDB Journal entry ID",
+                    schema = @Schema(type = "string",
+                            example = "675a91c2e8b34f1234567890")
+            )
+            @PathVariable ObjectId id
+    ) {
 
         String username = getCurrentUsername();
 
