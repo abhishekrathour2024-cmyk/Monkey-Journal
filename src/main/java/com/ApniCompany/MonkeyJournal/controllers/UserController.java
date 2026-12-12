@@ -4,6 +4,7 @@ package com.ApniCompany.MonkeyJournal.controllers;
 import com.ApniCompany.MonkeyJournal.models.User;
 import com.ApniCompany.MonkeyJournal.services.UserService;
 
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import org.bson.types.ObjectId;
 
 import org.springframework.http.HttpStatus;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/user")
+@SecurityRequirement(name = "bearerAuth")
 public class UserController {
 
     private final UserService userService;

@@ -1,6 +1,7 @@
 
 package com.ApniCompany.MonkeyJournal.controllers;
 import com.ApniCompany.MonkeyJournal.dto.JournalEntryRequest;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import org.springframework.security.core.Authentication;
 import com.ApniCompany.MonkeyJournal.models.JournalEntry;
@@ -22,6 +23,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/journal")
+@SecurityRequirement(name = "bearerAuth")
 public class JournalController {
 
     private final UserService userService;
